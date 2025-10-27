@@ -1,0 +1,120 @@
+
+services:
+  postgres-cuenta:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: cuenta_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55432:5432"
+    volumes:
+      - ./cuenta-service/src/main/resources/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - banco-agil-net
+
+  cuenta-service:
+    build: ./cuenta-service
+    ports:
+      - "8091:8091"
+    depends_on:
+      - postgres-cuenta
+    networks:
+      - banco-agil-net
+
+  transaccion-service:
+    build: ./transaccion-service
+    ports:
+      - "8095:8095"
+    depends_on:
+      - cuenta-service
+      - movimiento-service
+    networks:
+      - banco-agil-net
+
+  postgres-cliente:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: cliente_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55433:5432"
+    volumes:
+      - ./cliente-service/src/main/resources/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - banco-agil-net
+
+  cliente-service:
+    build: ./cliente-service
+    container_name: cliente-service
+    ports:
+      - "8093:8093"
+    depends_on:
+      - postgres-cliente
+    networks:
+      - banco-agil-net
+
+  mongo-movimiento:
+    image: mongo:6
+    container_name: mongo-movimiento
+    ports:
+      - "27018:27017"
+    networks:
+      - banco-agil-net
+    volumes:
+      - mongo-movimiento-data:/data/db
+
+  movimiento-service:
+    build: ./movimiento-service
+    container_name: movimiento-service
+    ports:
+      - "8094:8094"
+    depends_on:
+      - mongo-movimiento
+    networks:
+      - banco-agil-net
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - banco-agil-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    networks:
+      - banco-agil-net
+
+  transaccion-kafka-service:
+    build: ./transaccion-kafka-service
+    container_name: transaccion-kafka-service
+    ports:
+      - "8096:8096"
+    depends_on:
+      - kafka
+    networks:
+      - banco-agil-net
+
+networks:
+  banco-agil-net:
+    driver: bridge
+
+volumes:
+  mongo-movimiento-data:
